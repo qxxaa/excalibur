@@ -111,12 +111,16 @@ export interface MessagesToolRegistry {
   tools: Array<AnthropicTool>
 }
 
+// Name of the synthetic tool used for structured output enforcement
+export const STRUCTURED_TOOL_NAME = "structured_response"
+
 export interface ResponsesToMessagesTranslation {
   compaction: boolean
   messagesPayload: AnthropicMessagesPayload
   originalPayload: ResponsesPayload
   publicModel: string
   registry: MessagesToolRegistry
+  forcedToolName?: string
 }
 
 export type MessagesResponseTranslationContext = Omit<

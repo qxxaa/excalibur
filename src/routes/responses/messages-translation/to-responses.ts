@@ -36,20 +36,61 @@ export function translateAnthropicToResponses(
   context: MessagesResponseTranslationContext,
 ): ResponsesResult {
   const finish = translateStopReason(response.stop_reason)
-  const output =
-    context.compaction ?
-      translateCompactionOutput(response)
-    : translateAssistantOutput(response, context.registry)
-  const outputText =
-    context.compaction ? "" : extractAnthropicResponseText(response)
+
+  // Unwrap synthetic forced tool for structured output
+  let output: Array<ResponseOutputItem>
+  let outputText: string
+  if (context.forcedToolName && !context.compaction) {
+    let structuredText = ""
+    const realOutput: Array<ResponseOutputItem> = []
+    for (const block of response.content) {
+      if (block.type === "tool_use" && block.name === context.forcedToolName) {
+        structuredText += JSON.stringify(block.input)
+      } else if (block.type === "tool_use") {
+        realOutput.push(
+          ...translateAssistantOutput(
+            { ...response, content: [block] },
+            context.registry,
+          ),
+        )
+      }
+    }
+    if (structuredText) {
+      realOutput.unshift({
+        type: "message",
+        id: `msg_${Date.now()}`,
+        status: "completed",
+        role: "assistant",
+        content: [
+          { type: "output_text", text: structuredText, annotations: [] },
+        ],
+      } as ResponseOutputItem)
+    }
+    output = realOutput
+    outputText = structuredText
+  } else {
+    output =
+      context.compaction ?
+        translateCompactionOutput(response)
+      : translateAssistantOutput(response, context.registry)
+    outputText =
+      context.compaction ? "" : extractAnthropicResponseText(response)
+  }
+
+  const suppressToolStop =
+    context.forcedToolName !== undefined && finish.status === "completed"
+  const finalFinish =
+    suppressToolStop ?
+      { status: "completed" as const, incompleteReason: undefined }
+    : finish
 
   return createMessagesBackedResponsesResult({
     context,
     id: toResponseId(response.id),
     output,
     outputText,
-    status: finish.status,
-    incompleteReason: finish.incompleteReason,
+    status: finalFinish.status,
+    incompleteReason: finalFinish.incompleteReason,
     usage: translateAnthropicUsage(response.usage),
     copilotUsage: response.copilot_usage,
   })

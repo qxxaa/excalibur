@@ -15,6 +15,7 @@ import type {
   AnthropicInputMessage,
   AnthropicMessagesPayload,
   AnthropicTextBlock,
+  AnthropicTool,
   AnthropicUserContentBlock,
   AnthropicUserMessage,
 } from "~/lib/types/anthropic"
@@ -34,6 +35,7 @@ import {
   MESSAGES_COMPACTION_PROMPT,
   MESSAGES_TOOL_CALL_TIPS,
   ResponsesMessagesTranslationError,
+  STRUCTURED_TOOL_NAME,
   type MessagesToolDescriptor,
   type MessagesToolRegistry,
   type ResponsesInputNormalization,
@@ -67,9 +69,11 @@ export function translateResponsesToMessages(
   removeWebSearchTool(payload)
   const registry = createToolRegistry(payload, options.model)
   const normalized = normalizeResponsesInput(payload.input)
-  const outputFormatInstruction = buildOutputFormatInstruction(
-    payload.text?.format,
-  )
+  const textFormat = payload.text?.format
+  const hasStructuredSchemaTool =
+    textFormat?.type === "json_schema" && Boolean(textFormat.schema)
+  const outputFormatInstruction =
+    hasStructuredSchemaTool ? null : buildOutputFormatInstruction(textFormat)
   // The tips describe the code-mode `functions.exec` wrapper, so they are
   // wrong for clients that expose `exec_command` as a real tool.
   const toolCallTips =
@@ -143,8 +147,25 @@ export function translateResponsesToMessages(
     }
   }
 
+  // Inject synthetic forced tool for structured output (text.format.json_schema)
+  let forcedToolName: string | undefined
+  if (textFormat?.type === "json_schema" && textFormat.schema) {
+    const syntheticTool: AnthropicTool = {
+      name: STRUCTURED_TOOL_NAME,
+      description: "Return the structured response.",
+      input_schema: textFormat.schema,
+    }
+    messagesPayload.tools = [...(messagesPayload.tools ?? []), syntheticTool]
+    messagesPayload.tool_choice = {
+      type: "tool",
+      name: STRUCTURED_TOOL_NAME,
+    }
+    forcedToolName = STRUCTURED_TOOL_NAME
+  }
+
   return {
     compaction: normalized.compaction,
+    forcedToolName,
     messagesPayload,
     originalPayload: payload,
     publicModel: options.publicModel ?? payload.model,
