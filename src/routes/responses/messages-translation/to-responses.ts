@@ -46,7 +46,7 @@ export function translateAnthropicToResponses(
     for (const block of response.content) {
       if (block.type === "tool_use" && block.name === context.forcedToolName) {
         structuredText += JSON.stringify(block.input)
-      } else if (block.type === "tool_use") {
+      } else if (block.type === "tool_use" || block.type === "thinking") {
         realOutput.push(
           ...translateAssistantOutput(
             { ...response, content: [block] },

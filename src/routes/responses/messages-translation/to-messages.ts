@@ -160,6 +160,8 @@ export function translateResponsesToMessages(
       type: "tool",
       name: STRUCTURED_TOOL_NAME,
     }
+    delete messagesPayload.output_config
+    delete messagesPayload.thinking
     forcedToolName = STRUCTURED_TOOL_NAME
   }
 
